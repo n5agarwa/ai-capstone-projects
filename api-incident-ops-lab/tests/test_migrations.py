@@ -5,12 +5,15 @@ from pathlib import Path
 import pytest
 from sqlalchemy import inspect
 
+from app.core.clock import SystemClock
 from app.models import ApiRequest, Incident, RequestAttempt, SimulationRun
 from app.models.incident import IncidentEventKind, IncidentStatus
 from app.repositories.database import Database
 from app.repositories.migrations import SCHEMA_VERSION
 from app.schemas.incident import IncidentUpdate
+from app.services.history import Filters, history
 from app.services.incidents import IncidentService
+from app.services.observations import Observations
 
 
 def test_upgrade_preserves_phase_one_incidents_and_events(tmp_path: Path) -> None:
@@ -126,5 +129,6 @@ def test_upgrade_keeps_phase_two_simulation_rows_unmanaged(tmp_path: Path) -> No
             assert not run.managed and run.status == "completed"
             assert job.run_id == run.id and job.state is None and job.status == "succeeded"
             assert attempt.request_id == job.id and attempt.http_status == 200
+        assert history(Observations(database, SystemClock()), Filters()).runs == []
     finally:
         database.dispose()

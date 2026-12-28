@@ -15,7 +15,7 @@ The HTTP tests enter the app's lifespan explicitly and send requests with HTTPX'
 
 ## Verification and CI
 
-The three commands were run locally with Python 3.13.5. Pytest reported 42 passing tests, Ruff reported clean lint, and all 60 Python files checked by Ruff were formatted. The [GitHub Actions workflow](../../.github/workflows/ci.yml) installs the development dependencies and repeats these checks inside the project folder on Python 3.11 and 3.13 for pull requests and pushes targeting `main`.
+The three commands were run locally with Python 3.12.14. Pytest reported 45 passing tests, Ruff reported clean lint, and all 62 Python files checked by Ruff were formatted. The [GitHub Actions workflow](../../.github/workflows/ci.yml) installs the development dependencies and repeats these checks inside the project folder on Python 3.11 and 3.13 for pull requests and pushes targeting `main`.
 
 ## Browser check
 
@@ -36,3 +36,9 @@ The three commands were run locally with Python 3.13.5. Pytest reported 42 passi
 Run just the accelerated comparison with `python -m pytest -q tests/test_recovery.py::test_full_virtual_workload_metrics_and_automated_incidents`. It advances an injected clock and uses real SQLite transactions and the in-process mock. No third-party network access or production data is required.
 
 For a live smoke check, pause the worker, start a comparison, restart Uvicorn with the same database, and resume. Follow the selected run through a 429, check its linked incident and request trace, and compare dashboard totals with `/api/v1/metrics?run_id=ID`.
+
+## Historical monitoring
+
+The suite checks nearest ranks with 20 known durations, backlog boundaries, unfinished and expired attempts, timeout replay, zero durations, filtering, independent pages, trace links, restart, reset and exclusion of migrated unmanaged runs.
+
+For a local smoke test, start Uvicorn with a fresh `INCIDENT_DATABASE_PATH`. Start a four-request comparison through the form, then run the [fault example](../README.md#explore-workload-history). Wait for completion. Compare the three runs at `/api/v1/history` with History. Filter to resilient and `server_error`, check that the fault run has two dead letters and zero final backlog, then follow a job link to its attempts. Exact durations and comparison outcomes depend on machine load.

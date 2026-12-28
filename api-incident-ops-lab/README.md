@@ -62,6 +62,20 @@ The service creates `data/incident-reliability.sqlite3` on startup and upgrades 
 
 To clear synthetic runs, pause processing and wait for in-flight jobs to finish or their leases to expire. Type `RESET` in the dashboard confirmation field. Existing incident records and their audit history are retained.
 
+## Explore workload history
+
+Start a comparison in the Reliability lab, then open [History](http://127.0.0.1:8000/history). Compare outcomes and p50, p95 and p99 attempt latency across runs. Select a run ID for its backlog timeline. Refresh to include new activity.
+
+To produce two dead letters locally with processing enabled, exhaust the retry budget on a simulated server error.
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/simulations \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"resilient","request_count":2,"config":{"fault":"server_error","fault_every":1,"max_attempts":1}}'
+```
+
+Filter by the returned run ID and error `server_error`, then open a job trace. History follows the configured SQLite file across restarts. Reset clears managed workload history. See [metrics and filters](docs/API.md#workload-history).
+
 ## Load sample incidents
 
 ```bash
@@ -91,15 +105,14 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
-Verified locally on Python 3.13.5 with **42 passing tests**, clean lint, and clean formatting. Tests use temporary SQLite databases and an in-process synthetic upstream. The [CI workflow](../.github/workflows/ci.yml) runs the same commands on Python 3.11 and 3.13 for pull requests to `main` and pushes to `main`.
+Verified locally on Python 3.12.14 with **45 passing tests**, clean lint, and clean formatting. Tests use temporary SQLite databases and an in-process synthetic upstream. The [CI workflow](../.github/workflows/ci.yml) runs the same commands on Python 3.11 and 3.13 for pull requests to `main` and pushes to `main`.
 
 ## Development roadmap
 
-Phases 1–3 are implemented: FastAPI and SQLite foundations, incident CRUD with an audit trail, and the durable simulation and recovery engine.
+Phases 1–4 are implemented: FastAPI and SQLite foundations, incident CRUD with an audit trail, the durable simulation and recovery engine, and historical monitoring.
 
 | Next milestone | Completion criteria |
 | --- | --- |
-| **Phase 4 — Historical monitoring** | Filter workload trends across runs, show latency percentiles and backlog over time, and let operators browse and filter dead-letter jobs. |
 | **Phase 5 — Release verification** | Add a browser smoke test to CI, verify installation from a built wheel, and publish a tagged release with reproducible demo instructions. |
 
 See the [incident runbook](docs/INCIDENT_RUNBOOK.md) and [test coverage](docs/TESTING.md).

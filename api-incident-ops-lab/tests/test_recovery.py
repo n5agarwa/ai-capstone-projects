@@ -200,6 +200,9 @@ async def test_downstream_commit_survives_a_client_timeout(tmp_path: Path) -> No
         metrics = (await client.get(f"/api/v1/metrics?run_id={run}")).json()
         assert metrics["downstream_operations"] == metrics["downstream_replays"] == 1
         assert metrics["duplicate_operations"] == 0
+        report = (await client.get(f"/api/v1/history?run_id={run}")).json()
+        assert report["runs"][0]["samples"] == 2
+        assert report["runs"][0]["successful"] == 1
 
 
 @pytest.mark.anyio
@@ -295,6 +298,7 @@ async def test_reset_requires_confirmation_and_safe_pause(tmp_path: Path) -> Non
         ).status_code == 422
         result = await client.post("/api/v1/simulations/reset", json={"confirmation": "RESET"})
         assert result.json() == {"removed_runs": 1}
+        assert (await client.get("/api/v1/history")).json()["runs"] == []
         assert (await client.get(f"/api/v1/simulations/{run}")).status_code == 404
         assert (await client.get(f"/api/incidents/{manual['id']}")).status_code == 200
         with app.state.database.transaction() as session:

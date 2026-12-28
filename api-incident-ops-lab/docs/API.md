@@ -101,3 +101,18 @@ curl -sS 'http://127.0.0.1:8000/api/v1/simulations/2/requests?limit=25'
 ```
 
 Use the IDs returned by your own run. The standalone mock returns HTTP 429 with `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset-After` when its window is full. Matching successful replays return `Idempotency-Replayed: true`. See the [runbook](INCIDENT_RUNBOOK.md) for a curl walkthrough.
+
+## Workload history
+
+`GET /api/v1/history` returns a read-only snapshot of managed runs. The HTML view at `/history` accepts the same query parameters.
+
+```bash
+curl 'http://127.0.0.1:8000/api/v1/history?mode=resilient&status=completed&error=server_error&size=5'
+```
+
+- Optional `mode` (naive or resilient), `status` (pending, running, completed or failed) and positive `run_id` restrict both lists. A completed run can contain unsuccessful jobs. Blank filters are ignored.
+- `error` matches the exact last error code on dead letters only (up to 40 characters). `dead_letters` spans all matching runs, independent of the current run page. Use each job ID at `/api/v1/requests/{id}`.
+- `page` and `dead_page` independently select runs and jobs (1–10000, default 1). Both lists use descending ID and `size` (1–25, default 10). Follow `more_runs` and `more_dead` to advance. New records can shift pages between calls. Empty results return empty lists, invalid bounds return 422.
+- Each entry in `runs` counts logical jobs. Successful, failed, dead-letter and outstanding jobs are disjoint. Backlog includes waiting, retrying, rate-limited and processing jobs.
+- `samples` counts finished attempts including retries, timeouts and replays, excluding expired leases. For each run, `p50_ms`, `p95_ms` and `p99_ms` use measured attempt duration in milliseconds, sorted ascending at one-based rank ceil(percentile × samples / 100). No samples yields null. Queue and retry waits are excluded.
+- `timeline_run_id` is the first displayed run or null. Supply `run_id` on page 1 to select one. The UTC `timeline` samples up to 11 evenly spaced instants from creation through completion or observation time, collapsing duplicate times. A job counts if submitted by that instant and still unfinished or completed later. Brief peaks between samples can be missed.
