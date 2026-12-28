@@ -13,6 +13,10 @@ The suite uses temporary SQLite files and real SQLAlchemy transactions. It cover
 
 The HTTP tests enter the app's lifespan explicitly and send requests with HTTPX's in-process ASGI transport. [FastAPI async testing guide](https://fastapi.tiangolo.com/advanced/async-tests/)
 
+## Verification and CI
+
+The three commands were run locally with Python 3.13.5. Pytest reported 42 passing tests, Ruff reported clean lint, and all 60 Python files checked by Ruff were formatted. The [GitHub Actions workflow](../.github/workflows/ci.yml) installs the development dependencies and repeats these checks on Python 3.11 and 3.13 for pull requests and pushes targeting `main`.
+
 ## Browser check
 
 1. Start the app using [README.md](../README.md) and open `http://127.0.0.1:8000/`.
