@@ -15,6 +15,9 @@ jobs:
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api-incident-ops-lab
     strategy:
       fail-fast: false
       matrix:
@@ -31,7 +34,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: api-incident-ops-lab/pyproject.toml
 
       - name: Install dependencies
         run: python -m pip install -e '.[dev]'

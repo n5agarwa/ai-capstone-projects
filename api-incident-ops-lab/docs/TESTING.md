@@ -1,6 +1,6 @@
 # Testing
 
-Install the development dependencies from the repository root and run:
+From the `api-incident-ops-lab` folder, install the development dependencies and run:
 
 ```bash
 python -m pip install -e '.[dev]'
@@ -15,7 +15,7 @@ The HTTP tests enter the app's lifespan explicitly and send requests with HTTPX'
 
 ## Verification and CI
 
-The three commands were run locally with Python 3.13.5. Pytest reported 42 passing tests, Ruff reported clean lint, and all 60 Python files checked by Ruff were formatted. The [GitHub Actions workflow](../.github/workflows/ci.yml) installs the development dependencies and repeats these checks on Python 3.11 and 3.13 for pull requests and pushes targeting `main`.
+The three commands were run locally with Python 3.13.5. Pytest reported 42 passing tests, Ruff reported clean lint, and all 60 Python files checked by Ruff were formatted. The [GitHub Actions workflow](../../.github/workflows/ci.yml) installs the development dependencies and repeats these checks inside the project folder on Python 3.11 and 3.13 for pull requests and pushes targeting `main`.
 
 ## Browser check
 
