@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Incidents{% endblock %} · Incident Ops Lab</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+</head>
+<body>
+  <a class="visually-hidden-focusable skip-link" href="#main">Skip to content</a>
+  <div class="workspace">
+    <aside class="sidebar">
+      <a class="wordmark" href="{{ url_for('dashboard') }}">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>Incident Ops Lab</span>
+      </a>
+      <nav class="workspace-nav" aria-label="Workspace">
+        <a class="workspace-link{% if request.url.path == '/' %} current{% endif %}"
+           href="{{ url_for('dashboard') }}"{% if request.url.path == '/' %} aria-current="page"{% endif %}>
+          Overview
+        </a>
+        <a class="workspace-link{% if request.url.path.startswith('/incidents/') %} current{% endif %}"
+           href="{{ url_for('dashboard') }}#incident-list">Incidents</a>
+        <a class="workspace-link{% if request.url.path.startswith('/reliability') %} current{% endif %}"
+           href="{{ url_for('reliability_dashboard') }}">Reliability lab</a>
+        <a class="workspace-link schema-link" href="{{ url_for('openapi') }}">API schema</a>
+      </nav>
+    </aside>
+    <main class="workspace-main" id="main">
+      <div class="workspace-content">{% block content %}{% endblock %}</div>
+    </main>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,20 @@
+{% macro severity_badge(severity) -%}
+<span class="pill severity-{{ severity }}"><span class="pill-dot" aria-hidden="true"></span>{{ severity|title }}</span>
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+<span class="pill status-{{ status }}">{{ status|title }}</span>
+{%- endmacro %}
+
+{% macro error_summary(errors) -%}
+{% if errors %}
+<div class="alert alert-danger" role="alert">
+  <p class="fw-semibold mb-1">Check the following fields.</p>
+  <ul class="mb-0">
+  {% for issue in errors %}
+    <li>{% if issue.field != 'request' %}{{ issue.field|replace('_', ' ')|capitalize }}: {% endif %}{{ issue.message }}</li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{%- endmacro %}

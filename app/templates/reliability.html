@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "components.html" import status_badge %}
+{% block title %}Reliability lab{% endblock %}
+{% macro seconds(value) %}{{ '%.2f'|format(value) ~ ' s' if value is not none else '—' }}{% endmacro %}
+{% macro state(value) %}<span class="pill queue-state queue-{{ value }}">{{ value|replace('_', ' ')|capitalize }}</span>{% endmacro %}
+{% block content %}
+<header class="page-heading"><div><h1>Reliability lab</h1><p>Run synthetic workloads and follow throttling, retries, and recovery.</p></div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('dashboard') }}">Incident overview</a>
+</header>
+<div class="row g-3 mb-4">
+  <section class="col-lg-7" aria-labelledby="launch-heading"><div class="panel summary-panel h-100">
+    <h2 id="launch-heading">Start simulation</h2>
+    <form method="post" action="{{ url_for('reliability_start') }}" class="row g-3">
+      <div class="col-7"><label for="mode" class="form-label">Workload</label>
+        <select id="mode" name="mode" class="form-select"><option value="comparison">Naive vs. resilient</option><option value="resilient">Resilient only</option><option value="naive">Naive only</option></select></div>
+      <div class="col-5"><label for="request_count" class="form-label">Requests per run</label><input class="form-control" type="number" id="request_count" name="request_count" value="100" min="1" max="200" required></div>
+      <div class="col-6"><label for="capacity" class="form-label">Upstream capacity</label><input class="form-control" type="number" id="capacity" name="capacity" value="{{ default_config.capacity }}" min="1" max="100" required></div>
+      <div class="col-6"><label for="window_seconds" class="form-label">Window (seconds)</label><input class="form-control" type="number" id="window_seconds" name="window_seconds" value="{{ default_config.window_seconds }}" min="0.1" max="60" step="0.1" required></div>
+      <div class="col-12"><details><summary>Latency and failure settings</summary><div class="row g-3 mt-1">
+        <div class="col-6"><label for="latency_ms" class="form-label">Latency (ms)</label><input class="form-control" type="number" id="latency_ms" name="latency_ms" value="{{ default_config.latency_ms }}" min="0" max="5000" required></div>
+        <div class="col-6"><label for="timeout_ms" class="form-label">Client deadline (ms)</label><input class="form-control" type="number" id="timeout_ms" name="timeout_ms" value="{{ default_config.timeout_ms }}" min="20" max="5000" required></div>
+        <div class="col-6"><label for="fault" class="form-label">Deterministic fault</label><select class="form-select" id="fault" name="fault">{% for fault in faults %}<option value="{{ fault }}">{{ fault|replace('_', ' ')|capitalize }}</option>{% endfor %}</select></div>
+        <div class="col-6"><label for="fault_every" class="form-label">Fault every N admissions</label><input class="form-control" type="number" id="fault_every" name="fault_every" value="{{ default_config.fault_every }}" min="1" max="500" required></div>
+        <div class="col-6"><label for="outage_seconds" class="form-label">Initial outage (seconds)</label><input class="form-control" type="number" id="outage_seconds" name="outage_seconds" value="0" min="0" max="120" step="0.1" required></div>
+      </div></details></div>
+      <div class="col-12"><button type="submit" class="btn btn-primary">Start simulation</button></div>
+    </form>
+  </div></section>
+  <section class="col-lg-5" aria-labelledby="control-heading"><div class="panel summary-panel h-100">
+    <h2 id="control-heading">Processing controls</h2>
+    <div class="d-flex align-items-center gap-2 mb-3"><span class="pill {{ 'status-resolved' if settings.enabled else 'status-open' }}">{{ 'Enabled' if settings.enabled else 'Paused' }}</span>
+      <form method="post" action="{{ url_for('reliability_controls') }}">
+        <input type="hidden" name="run_id" value="{{ run.id if run else '' }}"><button type="submit" class="btn btn-sm btn-outline-secondary" name="enabled" value="{{ 'false' if settings.enabled else 'true' }}">{{ 'Pause processing' if settings.enabled else 'Resume processing' }}</button>
+      </form></div>
+    <form method="post" action="{{ url_for('reliability_controls') }}" class="row g-2 align-items-end">
+      <input type="hidden" name="run_id" value="{{ run.id if run else '' }}">
+      <div class="col-4"><label for="concurrency" class="form-label">Workers</label><input class="form-control" id="concurrency" name="concurrency" type="number" min="1" max="12" value="{{ settings.concurrency }}" required></div>
+      <div class="col-4"><label for="outbound_capacity" class="form-label">Send budget</label><input class="form-control" id="outbound_capacity" name="outbound_capacity" type="number" min="1" max="60" value="{{ settings.outbound_capacity }}" required></div>
+      <div class="col-4"><label for="outbound_window_seconds" class="form-label">Per (seconds)</label><input class="form-control" id="outbound_window_seconds" name="outbound_window_seconds" type="number" min="0.1" max="60" step="0.1" value="{{ settings.outbound_window_seconds }}" required></div>
+      <div class="col-12"><button class="btn btn-sm btn-outline-secondary" type="submit">Save worker limits</button></div>
+    </form>
+    <details class="reset-controls"><summary>Reset synthetic simulation data</summary><p>Pause processing and wait for in-flight calls to finish. Incident records and audit history are retained.</p>
+      <form action="{{ url_for('reliability_reset') }}" method="post" class="d-flex gap-2 align-items-end flex-wrap">
+        <div><label for="confirmation" class="form-label">Type RESET to confirm</label><input class="form-control" id="confirmation" name="confirmation" required pattern="RESET" maxlength="5" autocomplete="off"></div>
+        <button class="btn btn-sm btn-outline-danger" type="submit">Reset simulations</button>
+      </form></details>
+  </div></section>
+</div>
+
+<div id="recovery-output" data-poll="{{ 'true' if run else 'false' }}" data-run="{{ run.id if run else '' }}">
+{% if run %}
+<section class="panel summary-panel mb-4" aria-labelledby="run-heading">
+  <div class="lab-run-heading"><div><h2 id="run-heading">Run #{{ run.id }} · {{ run.mode|capitalize }}</h2><p class="mb-0">{{ run.config.capacity }} requests per {{ run.config.window_seconds }} s upstream</p></div>
+    <div class="detail-labels">{{ state(run.status) }} <span class="pill queue-state">Circuit {{ run.circuit_state|replace('_', ' ') }}</span></div></div>
+  <div class="lab-metrics">
+  {% set m = run.metrics %}
+  {% for label, value in [('Submitted', m.submitted), ('Successful', m.successful), ('HTTP 429', m.rate_limited), ('HTTP 500 / 503', m.server_errors), ('Queued', m.queued), ('Active workers', m.active_workers), ('Retries', m.retries), ('Dead letter', m.dead_letter), ('Avg latency', ('%.1f ms'|format(m.average_latency_ms) if m.average_latency_ms is not none else '—')), ('Throughput', ('%.2f/s'|format(m.throughput) if m.throughput is not none else '—')), ('Active incidents', run.active_incidents), ('Downstream ops', m.downstream_operations)] %}
+    <div class="lab-reading"><span>{{ label }}</span><strong>{{ value }}</strong></div>
+  {% endfor %}</div>
+  {% if run.cooldown_until and run.cooldown_until > now %}<p class="lab-notice mb-0" aria-live="polite">Rate-limit cooldown until {{ run.cooldown_until.strftime('%H:%M:%S UTC') }} ({{ '%.1f'|format((run.cooldown_until - now).total_seconds()) }} s remaining).</p>{% endif %}
+  {% if run.circuit_until and run.circuit_state == 'open' %}<p class="lab-notice mb-0">Circuit probe eligible at {{ run.circuit_until.strftime('%H:%M:%S UTC') }}.</p>{% endif %}
+  {% if run.incidents %}<ul class="lab-incidents mt-3 mb-0">{% for alert in run.incidents %}<li><a href="{{ url_for('incident_detail', incident_id=alert.incident_id) }}">Incident #{{ alert.incident_id }} · {{ alert.condition|replace('_', ' ') }}</a> {{ status_badge(alert.status) }}</li>{% endfor %}</ul>{% endif %}
+</section>
+
+{% if comparison %}
+<section class="panel summary-panel mb-4" aria-labelledby="comparison-heading">
+  <h2 id="comparison-heading">Workload comparison</h2>
+  <div class="table-responsive"><table class="table history-table mb-0"><thead><tr><th scope="col">Measured result</th>{% for row in comparison %}<th scope="col"><a href="{{ url_for('reliability_dashboard') }}?run_id={{ row.id }}">{{ row.mode|capitalize }} #{{ row.id }}</a> {{ state(row.status) }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for label, key in [('Successful requests','successful'), ('Throttled requests','throttled_jobs'), ('Retry attempts','retries'), ('Failed requests','failed'), ('Duplicate operations','duplicate_operations'), ('Idempotent replays','downstream_replays'), ('Completion time','elapsed_seconds'), ('Queue recovery','recovery_seconds')] %}
+    <tr><th scope="row">{{ label }}</th>{% for row in comparison %}<td>{% if key.endswith('_seconds') %}{{ seconds(row.metrics[key] if row.completed_at else none) }}{% else %}{{ row.metrics[key] }}{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+
+<section class="panel incident-list mb-4" id="request-list" aria-labelledby="queue-heading">
+  <div class="listing-tools"><h2 id="queue-heading" class="mb-0">Request processing</h2></div>
+  {% if jobs %}
+  <div class="table-responsive" tabindex="0" role="region" aria-label="Requests table"><table class="table incident-table mb-0">
+    <thead><tr><th scope="col">Request ID</th><th scope="col">Operation</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Next retry (UTC)</th><th scope="col">Last error</th><th scope="col">Correlation ID</th></tr></thead>
+    <tbody>{% for job in jobs %}<tr>
+      <td><a href="{{ url_for('reliability_request', job_id=job.id) }}">#{{ job.id }}</a></td><td>{{ job.endpoint|replace('_',' ') }}</td><td>{{ state(job.state) }}</td><td>{{ job.attempt_count }} / {{ job.max_attempts }}</td>
+      <td class="text-nowrap">{{ job.next_attempt_at.strftime('%H:%M:%S') if job.next_attempt_at and job.attempt_count else '—' }}</td><td>{{ job.last_error|replace('_',' ') if job.last_error else '—' }}</td><td><code class="trace-id">{{ job.correlation_id }}</code></td>
+    </tr>{% endfor %}</tbody></table></div>
+  <div class="listing-footer"><span>{{ m.submitted }} requests · Page {{ page }}</span><nav class="d-flex gap-2" aria-label="Request pages">
+    {% if page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="?run_id={{ run.id }}&amp;page={{ page - 1 }}#request-list">Previous</a>{% endif %}
+    {% if m.submitted > page * page_size %}<a class="btn btn-sm btn-outline-secondary" href="?run_id={{ run.id }}&amp;page={{ page + 1 }}#request-list">Next</a>{% endif %}
+  </nav></div>
+  {% else %}<div class="empty-state"><h3>No requests on this page</h3>{% if page > 1 %}<a href="?run_id={{ run.id }}#request-list">Back to first page</a>{% endif %}</div>{% endif %}
+</section>
+{% else %}<section class="panel empty-state mb-4"><h2>No simulations yet</h2><p>Start a workload to see measured request and recovery results.</p></section>{% endif %}
+
+{% if runs %}<section class="panel summary-panel" aria-labelledby="recent-runs"><h2 id="recent-runs">Simulation runs</h2><ul class="recent-list">
+  {% for item in runs %}<li><a href="?run_id={{ item.id }}">Run #{{ item.id }} · {{ item.mode|capitalize }}</a>{{ state(item.status) }}</li>{% endfor %}
+</ul></section>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='recovery.js') }}" defer></script>{% endblock %}

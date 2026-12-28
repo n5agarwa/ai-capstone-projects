@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "components.html" import error_summary, severity_badge, status_badge %}
+{% block title %}Incident #{{ incident.id }}{% endblock %}
+{% block content %}
+<header class="page-heading detail-heading">
+  <div>
+    <a class="back-link" href="{{ url_for('dashboard') }}#incident-list">← All incidents</a>
+    <div class="detail-labels"><span class="incident-id">#{{ incident.id }}</span>{{ severity_badge(incident.severity) }}{{ status_badge(incident.status) }}</div>
+    <h1>{{ incident.title }}</h1>
+  </div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('edit_incident', incident_id=incident.id) }}">Edit incident</a>
+</header>
+
+<div class="row g-3 mb-4">
+  <section class="col-lg-7" aria-labelledby="details-heading">
+    <div class="panel summary-panel h-100">
+      <h2 id="details-heading">Incident details</h2>
+      <dl class="detail-grid">
+        <div><dt>Affected service</dt><dd>{{ incident.affected_service }}</dd></div>
+        <div><dt>Assigned engineer</dt><dd>{{ incident.assigned_engineer or 'Unassigned' }}</dd></div>
+        <div><dt>Error category</dt><dd>{{ incident.error_category or 'Uncategorized' }}</dd></div>
+        <div><dt>Created</dt><dd>{{ incident.created_at|utc_label(full=True) }}</dd></div>
+        <div><dt>Updated</dt><dd>{{ incident.updated_at|utc_label(full=True) }}</dd></div>
+        <div><dt>Resolved</dt><dd>{{ incident.resolved_at|utc_label(full=True) if incident.resolved_at else '—' }}</dd></div>
+      </dl>
+      <h3>Description</h3><p class="incident-note">{{ incident.description }}</p>
+      <h3>Root cause</h3><p class="incident-note">{{ incident.root_cause or 'No root cause recorded.' }}</p>
+      <h3>Resolution notes</h3><p class="incident-note mb-0">{{ incident.resolution or 'No resolution notes recorded.' }}</p>
+    </div>
+  </section>
+  <section class="col-lg-5" aria-labelledby="workflow-heading">
+    <div class="panel summary-panel">
+      <h2 id="workflow-heading">Update status</h2>
+      <div class="transition-preview">{{ status_badge(incident.status) }} <span aria-hidden="true">→</span> {{ status_badge(target) }}</div>
+      {{ error_summary(errors) }}
+      <form action="{{ url_for('submit_incident_status', incident_id=incident.id) }}" method="post">
+        <input type="hidden" name="status" value="{{ target }}">
+        <div class="mb-3">
+          <label for="status_reason" class="form-label">Reason</label>
+          <textarea class="form-control" id="status_reason" name="status_reason" rows="3" maxlength="1000" required>{{ values.get('status_reason', '') }}</textarea>
+        </div>
+        {% if target == 'resolved' %}
+        <div class="mb-3">
+          <label for="resolution" class="form-label">Resolution notes</label>
+          <textarea class="form-control" id="resolution" name="resolution" rows="3" maxlength="8000" required>{{ values.get('resolution', incident.resolution or '') }}</textarea>
+        </div>
+        {% endif %}
+        <button class="btn btn-primary" type="submit">{{ action }}</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<div class="row g-3">
+  <section class="col-lg-5" aria-labelledby="timeline-heading">
+    <div class="panel summary-panel h-100">
+      <h2 id="timeline-heading">Incident timeline</h2>
+      {% if activity %}
+      <ol class="timeline">
+        {% for created_at, title, message in activity %}
+        <li><time datetime="{{ created_at.isoformat() }}">{{ created_at|utc_label(full=True) }}</time><h3>{{ title }}</h3><p class="incident-note">{{ message }}</p></li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="summary-empty">No timeline events recorded.</p>{% endif %}
+    </div>
+  </section>
+  <section class="col-lg-7" aria-labelledby="history-heading">
+    <div class="panel summary-panel h-100">
+      <h2 id="history-heading">Status history</h2>
+      {% if incident.history %}
+      <div class="table-responsive" tabindex="0" role="region" aria-label="Status history table">
+        <table class="table history-table mb-0">
+          <thead><tr><th scope="col">Changed (UTC)</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Reason</th></tr></thead>
+          <tbody>
+          {% for entry in incident.history %}
+          <tr><td>{{ entry.created_at|utc_label(full=True) }}</td><td>{{ entry.previous_status|title }}</td><td>{{ entry.new_status|title }}</td><td class="incident-note">{{ entry.reason }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}<p class="summary-empty">No status changes recorded.</p>{% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

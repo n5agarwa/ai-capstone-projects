@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Request #{{ job.id }}{% endblock %}
+{% block content %}
+<header class="page-heading compact-heading"><div>
+  <a class="back-link" href="{{ url_for('reliability_dashboard') }}?run_id={{ job.run_id }}#request-list">← Run #{{ job.run_id }}</a>
+  <h1>Request #{{ job.id }}</h1><p>{{ job.endpoint|replace('_', ' ')|capitalize }}</p>
+</div></header>
+<section class="panel summary-panel mb-4"><h2>Trace details</h2><dl class="detail-grid mb-0">
+  <div><dt>Status</dt><dd>{{ job.state|replace('_',' ')|capitalize }}</dd></div>
+  <div><dt>Correlation ID</dt><dd><code class="trace-id">{{ job.correlation_id }}</code></dd></div>
+  <div><dt>Upstream request ID</dt><dd><code class="trace-id">{{ job.request_uid }}</code></dd></div>
+  <div><dt>Attempts</dt><dd>{{ job.attempt_count }} / {{ job.max_attempts }}</dd></div>
+  <div><dt>Enqueued</dt><dd>{{ job.submitted_at.isoformat(timespec='milliseconds') }}</dd></div>
+  <div><dt>Next retry</dt><dd>{{ job.next_attempt_at.isoformat(timespec='milliseconds') if job.next_attempt_at and job.attempt_count else '—' }}</dd></div>
+  <div><dt>Lease expires</dt><dd>{{ job.lease_expires_at.isoformat(timespec='milliseconds') if job.lease_expires_at else '—' }}</dd></div>
+  <div><dt>Finished</dt><dd>{{ job.completed_at.isoformat(timespec='milliseconds') if job.completed_at else '—' }}</dd></div>
+</dl></section>
+<section class="panel summary-panel"><h2>Attempt history</h2>
+{% if job.attempts %}
+<div class="table-responsive" tabindex="0" role="region" aria-label="Request attempt history"><table class="table history-table mb-0">
+  <thead><tr><th scope="col">Attempt</th><th scope="col">Started (UTC)</th><th scope="col">Result</th><th scope="col">HTTP</th><th scope="col">Latency</th><th scope="col">Retry-After</th><th scope="col">Retry delay</th><th scope="col">Circuit</th></tr></thead>
+  <tbody>{% for attempt in job.attempts %}<tr><td>{{ attempt.number }}</td><td class="text-nowrap">{{ attempt.started_at.strftime('%H:%M:%S.%f')[:-3] }}</td>
+    <td>{{ (attempt.error_code or attempt.result_state or 'processing')|replace('_',' ') }}{% if attempt.replayed %} · downstream replay{% endif %}</td>
+    <td>{{ attempt.http_status or '—' }}</td><td>{{ attempt.duration_ms ~ ' ms' if attempt.finished_at and attempt.error_code != 'lease_expired' else '—' }}</td>
+    <td>{{ attempt.retry_after_seconds ~ ' s' if attempt.retry_after_seconds is not none else '—' }}</td>
+    <td>{{ attempt.retry_delay_ms ~ ' ms' if attempt.retry_delay_ms is not none else '—' }}</td><td>{{ attempt.circuit_state|replace('_',' ') }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<p class="summary-empty">This request is waiting for its first attempt.</p>{% endif %}
+</section>
+{% endblock %}

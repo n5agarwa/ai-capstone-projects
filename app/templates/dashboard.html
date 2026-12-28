@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% from "components.html" import error_summary, severity_badge, status_badge %}
+{% block content %}
+<header class="page-heading">
+  <div>
+    <h1>Incident management</h1>
+    <p>Track service disruptions, ownership, and recovery.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('new_incident') }}"><span aria-hidden="true">＋</span> New incident</a>
+</header>
+
+<div class="row g-3 mb-4" aria-label="Incident totals">
+  {% for label, value, tone in [('Total incidents', dashboard.total, 'total'), ('Open incidents', dashboard.open, 'open'), ('Critical incidents', dashboard.critical, 'critical'), ('Resolved incidents', dashboard.resolved, 'resolved')] %}
+    <div class="col-6 col-xl-3">
+      <div class="metric {{ tone }}"><div class="metric-label">{{ label }}</div><div class="metric-number">{{ value }}</div></div>
+    </div>
+  {% endfor %}
+</div>
+
+<div class="row g-3 mb-4">
+  <section class="col-lg-5" aria-labelledby="severity-title">
+    <div class="panel summary-panel h-100">
+      <h2 id="severity-title">Incidents by severity</h2>
+      <div class="severity-list">
+      {% for severity, count in dashboard.severity_counts.items() %}
+        <div class="severity-row">
+          <span>{{ severity|title }}</span>
+          <meter class="severity-{{ severity }}" min="0" max="{{ dashboard.total or 1 }}" value="{{ count }}"
+                 aria-label="{{ severity|title }} incident count">{{ count }}</meter>
+          <strong>{{ count }}</strong>
+        </div>
+      {% endfor %}
+      </div>
+    </div>
+  </section>
+  <section class="col-lg-7" aria-labelledby="recent-title">
+    <div class="panel summary-panel h-100">
+      <h2 id="recent-title">Recent incidents</h2>
+      {% if dashboard.recent %}
+      <ul class="recent-list">
+      {% for incident in dashboard.recent %}
+        <li><a href="{{ url_for('incident_detail', incident_id=incident.id) }}">{{ incident.title }}</a>
+          {{ status_badge(incident.status) }}</li>
+      {% endfor %}
+      </ul>
+      {% else %}
+      <div class="summary-empty">New incidents will appear here after they are created.</div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="panel incident-list" id="incident-list" aria-labelledby="listing-title">
+  <div class="listing-tools">
+    <h2 id="listing-title">All incidents</h2>
+    {{ error_summary(errors) }}
+    <form action="{{ url_for('dashboard') }}#incident-list" method="get" class="row g-3 align-items-end">
+      <div class="col-md-6 col-xl-4">
+        <label for="q" class="form-label">Search</label>
+        <input id="q" name="q" class="form-control" type="search" maxlength="200"
+               value="{{ values.get('q', '') }}" placeholder="Title, description, service, or engineer">
+      </div>
+      <div class="col-6 col-md-3 col-xl-2">
+        <label for="status" class="form-label">Status</label>
+        <select id="status" name="status" class="form-select"><option value="">All statuses</option>
+          {% for status in statuses %}<option value="{{ status }}"{% if values.get('status') == status %} selected{% endif %}>{{ status|title }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3 col-xl-2">
+        <label for="severity" class="form-label">Severity</label>
+        <select id="severity" name="severity" class="form-select"><option value="">All severities</option>
+          {% for severity in severities %}<option value="{{ severity }}"{% if values.get('severity') == severity %} selected{% endif %}>{{ severity|title }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-4 col-xl-4">
+        <label for="affected_service" class="form-label">Affected service</label>
+        <select id="affected_service" name="affected_service" class="form-select"><option value="">All services</option>
+          {% set selected = values.get('affected_service', '') %}
+          {% if selected and selected|lower not in dashboard.services|map('lower')|list %}<option selected value="{{ selected }}">{{ selected }}</option>{% endif %}
+          {% for service in dashboard.services %}<option value="{{ service }}"{% if selected|lower == service|lower %} selected{% endif %}>{{ service }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-sm-4 col-xl-2">
+        <label for="date_from" class="form-label">From date</label>
+        <input id="date_from" name="date_from" class="form-control" type="date" value="{{ values.get('date_from', '') }}">
+      </div>
+      <div class="col-6 col-sm-4 col-xl-2">
+        <label for="date_to" class="form-label">To date</label>
+        <input id="date_to" name="date_to" class="form-control" type="date" value="{{ values.get('date_to', '') }}">
+      </div>
+      <div class="col-6 col-sm-4 col-xl-2">
+        <label for="sort_by" class="form-label">Sort by</label>
+        <select id="sort_by" name="sort_by" class="form-select">
+          <option value="created_at"{% if filters.sort_by == 'created_at' %} selected{% endif %}>Created date</option>
+          <option value="severity"{% if filters.sort_by == 'severity' %} selected{% endif %}>Severity</option>
+        </select>
+      </div>
+      <div class="col-6 col-sm-4 col-xl-2">
+        <label for="sort_order" class="form-label">Order</label>
+        <select id="sort_order" name="sort_order" class="form-select">
+          <option value="desc"{% if filters.sort_order == 'desc' %} selected{% endif %}>Descending</option>
+          <option value="asc"{% if filters.sort_order == 'asc' %} selected{% endif %}>Ascending</option>
+        </select>
+      </div>
+      <div class="col-6 col-sm-4 col-xl-2">
+        <label for="page_size" class="form-label">Rows per page</label>
+        <select id="page_size" name="page_size" class="form-select">
+          {% if filters.page_size not in [5, 20, 50, 100] %}<option selected>{{ filters.page_size }}</option>{% endif %}
+          {% for size in [5, 20, 50, 100] %}<option value="{{ size }}"{% if filters.page_size == size %} selected{% endif %}>{{ size }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-sm-4 col-xl-2 filter-actions">
+        <button type="submit" class="btn btn-primary">Apply</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('dashboard') }}#incident-list">Reset</a>
+      </div>
+    </form>
+  </div>
+  {% if not errors and dashboard.listing.items %}
+  <div class="table-responsive" tabindex="0" role="region" aria-label="Incidents table">
+    <table class="table incident-table mb-0">
+      <thead><tr><th scope="col">ID</th><th scope="col">Title</th><th scope="col">Severity</th><th scope="col">Status</th><th scope="col">Service</th><th scope="col">Created (UTC)</th><th scope="col">Assignee</th><th scope="col">Actions</th></tr></thead>
+      <tbody>
+      {% for incident in dashboard.listing.items %}
+        <tr>
+          <td class="incident-id">#{{ incident.id }}</td>
+          <td><a class="incident-title" href="{{ url_for('incident_detail', incident_id=incident.id) }}">{{ incident.title }}</a></td>
+          <td>{{ severity_badge(incident.severity) }}</td><td>{{ status_badge(incident.status) }}</td>
+          <td>{{ incident.affected_service }}</td>
+          <td class="text-nowrap"><time datetime="{{ incident.created_at.isoformat() }}">{{ incident.created_at|utc_label }}</time></td>
+          <td>{{ incident.assigned_engineer or 'Unassigned' }}</td>
+          <td class="table-actions"><a href="{{ url_for('edit_incident', incident_id=incident.id) }}" aria-label="Edit incident {{ incident.id }}">Edit</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="listing-footer">
+    <span>{{ dashboard.listing.total }} {{ 'incident' if dashboard.listing.total == 1 else 'incidents' }} · Page {{ filters.page }} of {{ page_count }}</span>
+    {% if page_count > 1 %}
+    <nav class="d-flex gap-2" aria-label="Incident pages">
+      {% if filters.page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="{{ request.url.include_query_params(page=filters.page - 1) }}#incident-list">Previous</a>{% endif %}
+      {% if filters.page < page_count %}<a class="btn btn-sm btn-outline-secondary" href="{{ request.url.include_query_params(page=filters.page + 1) }}#incident-list">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+  {% elif not errors %}
+  <div class="empty-state">
+    {% if dashboard.listing.total %}
+      <h3>This page is empty</h3><a href="{{ request.url.include_query_params(page=1) }}#incident-list">Go to the first page</a>
+    {% elif filters_active %}
+      <h3>No matching incidents</h3><p>Try a different search or <a href="{{ url_for('dashboard') }}#incident-list">clear the filters</a>.</p>
+    {% else %}
+      <h3>No incidents yet</h3><p><a href="{{ url_for('new_incident') }}">Create an incident</a> to begin tracking an issue.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

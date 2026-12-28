@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "components.html" import error_summary %}
+{% set editing = incident_id is not none %}
+{% block title %}{{ 'Edit incident' if editing else 'New incident' }}{% endblock %}
+{% block content %}
+<header class="page-heading compact-heading"><div>
+  <a class="back-link" href="{{ url_for('incident_detail', incident_id=incident_id) if editing else url_for('dashboard') }}">← {{ 'Back to incident' if editing else 'Back to incidents' }}</a>
+  <h1>{{ 'Edit incident #' ~ incident_id if editing else 'New incident' }}</h1>
+  <p>{{ 'Update incident details and ownership.' if editing else 'Describe the issue and identify the affected service.' }}</p>
+</div></header>
+<section class="panel form-panel">
+  {{ error_summary(errors) }}
+  <form action="{{ url_for('submit_incident_edit', incident_id=incident_id) if editing else url_for('submit_new_incident') }}" method="post">
+    <div class="row g-3">
+      <div class="col-12">
+        <label for="title" class="form-label">Title <span class="field-required">Required</span></label>
+        <input id="title" class="form-control" name="title" required maxlength="200" value="{{ values.get('title') or '' }}">
+      </div>
+      <div class="col-12">
+        <label for="description" class="form-label">Description <span class="field-required">Required</span></label>
+        <textarea id="description" class="form-control" name="description" rows="4" required maxlength="8000">{{ values.get('description') or '' }}</textarea>
+      </div>
+      <div class="col-sm-6">
+        <label for="affected_service" class="form-label">Affected service <span class="field-required">Required</span></label>
+        <input id="affected_service" class="form-control" name="affected_service" required maxlength="120" value="{{ values.get('affected_service') or '' }}" placeholder="e.g. inventory-api">
+      </div>
+      <div class="col-sm-6">
+        <label for="severity" class="form-label">Severity <span class="field-required">Required</span></label>
+        <select id="severity" class="form-select" name="severity" required>
+          <option value="">Select severity</option>
+          {% for severity in severities %}<option value="{{ severity }}"{% if values.get('severity') == severity %} selected{% endif %}>{{ severity|title }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6">
+        <label for="assigned_engineer" class="form-label">Assigned engineer</label>
+        <input id="assigned_engineer" class="form-control" name="assigned_engineer" maxlength="120" value="{{ values.get('assigned_engineer') or '' }}">
+      </div>
+      <div class="col-sm-6">
+        <label for="error_category" class="form-label">Error category</label>
+        <input id="error_category" class="form-control" name="error_category" maxlength="80" value="{{ values.get('error_category') or '' }}" placeholder="e.g. timeout">
+      </div>
+      <div class="col-sm-6">
+        <label for="root_cause" class="form-label">Root cause</label>
+        <textarea id="root_cause" class="form-control" name="root_cause" rows="3" maxlength="8000">{{ values.get('root_cause') or '' }}</textarea>
+      </div>
+      <div class="col-sm-6">
+        <label for="resolution" class="form-label">Resolution notes</label>
+        <textarea id="resolution" class="form-control" name="resolution" rows="3" maxlength="8000">{{ values.get('resolution') or '' }}</textarea>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">{{ 'Save changes' if editing else 'Create incident' }}</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('incident_detail', incident_id=incident_id) if editing else url_for('dashboard') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}
