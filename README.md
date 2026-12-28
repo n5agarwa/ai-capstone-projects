@@ -2,6 +2,40 @@
 
 A local incident management and API reliability lab. Track service incidents and run synthetic workloads to see how throttling, retries, and recovery affect real measured results.
 
+## Watch the demo
+
+[![Completed workload comparison in the Reliability lab](docs/media/recovery-comparison.png)](docs/media/throttling-recovery.mp4)
+
+[Watch the 35-second screen recording with English captions](docs/media/throttling-recovery.mp4). Each mode sends 100 synthetic requests against an upstream capacity of 20 per four seconds. In the recorded run, naive processing completed 20 requests. Resilient processing completed all 100 with zero duplicate downstream operations, and the linked incident moved to Mitigated.
+
+![Reliability dashboard during an HTTP 429 cooldown with queued jobs and an investigating incident](docs/media/throttling.png)
+
+[Incident dashboard screenshot](docs/media/incident-dashboard.png) · [Mitigation timeline screenshot](docs/media/incident-timeline.png)
+
+## Architecture
+
+```mermaid
+flowchart TB
+    client["Browser or REST client"]
+    subgraph app["Single FastAPI process"]
+        api["Jinja dashboard and JSON API"]
+        worker["Async recovery worker<br/>Rate budget, retries, cooldown, circuit breaker"]
+        mock["Synthetic upstream<br/>Per-run rate limit and idempotent replay"]
+        monitor["Incident monitor"]
+    end
+    db[("SQLite<br/>Jobs, attempts, receipts, incident history")]
+
+    client -->|Controls and queries| api
+    api -->|Enqueue jobs and read metrics| db
+    worker -->|Claim jobs and record attempts| db
+    worker -->|HTTPX requests| mock
+    mock -->|HTTP status and Retry-After| worker
+    mock -->|Persist or replay results| db
+    monitor -->|Read signals and audit recovery| db
+```
+
+The API and UI read the same persisted state. The worker leases jobs before sending them and stores results after the call. The monitor turns observed failure conditions and recovery evidence into incident history. See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data model and [RELIABILITY.md](docs/RELIABILITY.md) for the delivery guarantees and single-process limits.
+
 ## Run locally
 
 From the repository root with Python 3.11 or newer:
@@ -47,14 +81,25 @@ curl 'http://127.0.0.1:8000/api/incidents?severity=high&page_size=5'
 
 The [OpenAPI schema](http://127.0.0.1:8000/openapi.json), [liveness](http://127.0.0.1:8000/health), and [readiness](http://127.0.0.1:8000/ready) remain available. See [API.md](docs/API.md) for edit, resolve, reopen, and delete examples.
 
-## Project status
+## Tests and CI
 
-| Phase | Scope | Status |
-| --- | --- | --- |
-| 1 | Service, SQLite schema, health checks, foundation tests | Implemented |
-| 2 | Incident CRUD, lifecycle history, browser dashboard, and demo data | Implemented |
-| 3 | Synthetic upstream, persistent queue, retries, circuit breaker, incident automation, and comparison | Implemented |
-| 4 | Incident recovery, monitoring, and troubleshooting UI | Planned |
-| 5 | End-to-end verification and portfolio walkthrough | Planned |
+Activate the virtual environment and install the development dependencies from the setup above, then run:
 
-See the [architecture](docs/ARCHITECTURE.md), [reliability design](docs/RELIABILITY.md), [incident runbook](docs/INCIDENT_RUNBOOK.md), and [test instructions](docs/TESTING.md).
+```bash
+python -m pytest -q -W error
+python -m ruff check .
+python -m ruff format --check .
+```
+
+Verified locally on Python 3.13.5 with **42 passing tests**, clean lint, and clean formatting. Tests use temporary SQLite databases and an in-process synthetic upstream. The [CI workflow](.github/workflows/ci.yml) runs the same commands on Python 3.11 and 3.13 for pull requests to `main` and pushes to `main`.
+
+## Development roadmap
+
+Phases 1–3 are implemented: FastAPI and SQLite foundations, incident CRUD with an audit trail, and the durable simulation and recovery engine.
+
+| Next milestone | Completion criteria |
+| --- | --- |
+| **Phase 4 — Historical monitoring** | Filter workload trends across runs, show latency percentiles and backlog over time, and let operators browse and filter dead-letter jobs. |
+| **Phase 5 — Release verification** | Add a browser smoke test to CI, verify installation from a built wheel, and publish a tagged release with reproducible demo instructions. |
+
+See the [incident runbook](docs/INCIDENT_RUNBOOK.md) and [test coverage](docs/TESTING.md).
