@@ -64,3 +64,9 @@ Phase 1 databases have `PRAGMA user_version = 0`. The first upgrade adds inciden
 - Soft deletion preserves audit rows and ID references. A retention or data purge policy would need separate rules if the lab ever handled real data.
 - The in-process upstream exercises HTTP status, headers, and deadlines without external network calls. Real networks introduce failure modes beyond this simulator's coverage.
 - Separate request, attempt, and receipt rows preserve the distinction between user-visible outcomes, retry overhead, and downstream operations.
+
+## Phase 4 history
+
+The HTML and JSON routes share a read service and a single SQLite read transaction per request. Two paged queries fetch managed runs and dead letters with one extra row to detect continuation. Grouped job counts and SQLite window functions compute exact attempt percentiles for the displayed run IDs. One conditional aggregation reconstructs the first run's backlog from job lifetimes. Query count and response size are bounded. Sorting cost still grows with attempts in those runs, and selective filters may scan older records.
+
+Schema version 2 is unchanged. History needs no sampler, backfill or additional writes. Existing managed runs are immediately visible, unmanaged rows remain untouched, and the existing simulation reset controls retention.

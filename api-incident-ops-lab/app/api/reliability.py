@@ -15,6 +15,7 @@ from app.schemas.reliability import (
     Submission,
     Workload,
 )
+from app.services.history import Filters, History, history
 from app.services.observations import Observations, RunMetrics, RunView
 
 router = APIRouter(prefix="/api/v1", tags=["Reliability lab"])
@@ -171,3 +172,8 @@ def get_metrics(
     run_id: Annotated[int, Query(ge=1, le=2**63 - 1)], observations: ObservationDep
 ) -> RunMetrics:
     return observations.run(run_id).metrics
+
+
+@router.get("/history")
+def monitoring(observations: ObservationDep, filters: Annotated[Filters, Query()]) -> History:
+    return history(observations, filters)

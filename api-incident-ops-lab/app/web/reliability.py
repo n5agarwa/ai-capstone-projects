@@ -7,7 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.mock import MockDep
 from app.api.reliability import ObservationDep, QueueDep, ResourceId
-from app.models.simulation import ProcessingMode
+from app.models.simulation import ProcessingMode, RunStatus
 from app.repositories.queue import QueueProblem
 from app.schemas.reliability import (
     Fault,
@@ -16,6 +16,7 @@ from app.schemas.reliability import (
     SimulationConfig,
     Workload,
 )
+from app.services.history import Filters, history
 from app.web.incidents import read_form
 from app.web.templating import render
 
@@ -116,3 +117,17 @@ async def reset(request: Request, queue: QueueDep, mock: MockDep) -> Response:
 @router.get("/reliability/requests/{job_id}", name="reliability_request")
 def troubleshoot(job_id: ResourceId, request: Request, observations: ObservationDep) -> Response:
     return render(request, "reliability_request.html", job=observations.job(job_id))
+
+
+@router.get("/history", name="history")
+def monitoring(
+    request: Request, observations: ObservationDep, filters: Annotated[Filters, Query()]
+) -> Response:
+    return render(
+        request,
+        "history.html",
+        data=history(observations, filters),
+        filters=filters,
+        modes=tuple(ProcessingMode),
+        run_statuses=tuple(RunStatus),
+    )

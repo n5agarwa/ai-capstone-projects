@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% macro pager(key, page, more, label) %}
+<nav aria-label="{{ label }}" class="d-flex gap-3 align-items-center">
+  {% if page > 1 %}<a href="?{{ request.url.include_query_params(**{key:page-1}).query }}">Newer</a>{% endif %}
+  <span>Page {{ page }}</span>
+  {% if more %}<a href="?{{ request.url.include_query_params(**{key:page+1}).query }}">Older</a>{% endif %}
+</nav>
+{% endmacro %}
+{% block content %}
+<header class="page-heading"><div><h1>Workload history</h1>
+<p>Compare synthetic runs and investigate exhausted retries. Reload for the latest results.</p></div>
+<a class="btn btn-primary" href="{{ url_for('reliability_dashboard') }}">Start a workload</a></header>
+<form class="panel summary-panel d-flex gap-3 flex-wrap align-items-end mb-4">
+  {% for key, label, choices in [('mode','Mode',modes),('status','Run status',run_statuses)] %}
+  <label>{{ label }}<select class="form-select" name="{{ key }}"><option value="">All</option>
+    {% for value in choices %}<option value="{{ value }}"{% if filters[key] == value %} selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}
+  </select></label>
+  {% endfor %}
+  <label>Run ID<input class="form-control" name="run_id" type="number" min="1" value="{{ filters.run_id or '' }}"></label>
+  <label>Dead-letter error<input class="form-control" name="error" maxlength="40" placeholder="e.g. timeout" value="{{ filters.error }}"></label>
+  <input type="hidden" name="size" value="{{ filters.size }}">
+  <button class="btn btn-primary">Apply</button><a class="btn btn-link" href="{{ url_for('history') }}">Clear</a>
+</form>
+<section class="panel summary-panel mb-4">
+<h2>Run trends</h2>
+<p>Newest IDs first. Latency in milliseconds per finished attempt, including retries and timeouts. Select a run ID to isolate its history.</p>
+{% if data.runs %}
+<div class="table-responsive"><table class="table text-nowrap align-middle">
+<thead><tr><th>Run</th><th>Created UTC</th><th>Mode</th><th>Status</th><th>Jobs</th><th>Success</th><th>Failed</th><th>Dead</th><th>Backlog</th><th>Samples</th><th>p50</th><th>p95</th><th>p99</th></tr></thead>
+<tbody>{% for r in data.runs %}<tr>
+<th><a href="?run_id={{ r.id }}">#{{ r.id }}</a></th><td>{{ r.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+<td>{{ r.mode }}</td><td>{{ r.status }}</td><td>{{ r.submitted }}</td><td>{{ r.successful }}</td><td>{{ r.failed }}</td><td>{{ r.dead_letter }}</td><td>{{ r.backlog }}</td><td>{{ r.samples }}</td>
+{% for p in [r.p50_ms,r.p95_ms,r.p99_ms] %}<td>{{ p if p is not none else '—' }}</td>{% endfor %}
+</tr>{% endfor %}</tbody></table></div>
+{% else %}<p>No matching runs on this page.</p>{% endif %}
+{{ pager('page',filters.page,data.more_runs,'Runs') }}
+</section>
+{% if data.timeline %}
+<section class="panel summary-panel mb-4">
+<h2>Backlog · <a href="{{ url_for('reliability_dashboard') }}?run_id={{ data.timeline_run_id }}">Run #{{ data.timeline_run_id }}</a></h2>
+<p>Outstanding jobs including in-flight calls, sampled from creation to completion or now (UTC).</p>
+{% for point in data.timeline %}
+<div class="d-flex gap-3 align-items-center font-monospace small">
+<time datetime="{{ point.at.isoformat() }}">{{ point.at.strftime('%H:%M:%S.%f') }}</time>
+<progress class="flex-grow-1" aria-label="Outstanding jobs" max="{{ data.runs[0].submitted or 1 }}" value="{{ point.backlog }}"></progress>
+<strong>{{ point.backlog }}</strong></div>
+{% endfor %}
+</section>
+{% endif %}
+<section class="panel summary-panel"><h2>Dead-letter jobs</h2>
+{% if data.dead_letters %}
+<div class="table-responsive"><table class="table text-nowrap">
+<thead><tr><th>Trace</th><th>Run</th><th>Operation</th><th>Finished UTC</th><th>Attempts</th><th>Error</th><th>HTTP</th></tr></thead>
+<tbody>{% for j in data.dead_letters %}<tr>
+<th><a href="{{ url_for('reliability_request',job_id=j.id) }}">Job #{{ j.id }}</a></th>
+<td>{{ j.run_id }}</td><td>{{ j.endpoint }}</td><td>{{ j.completed_at.strftime('%Y-%m-%d %H:%M:%S') if j.completed_at else '—' }}</td>
+<td>{{ j.attempt_count }}</td><td>{{ j.last_error or '—' }}</td><td>{{ j.response_status or '—' }}</td>
+</tr>{% endfor %}</tbody></table></div>
+{% else %}<p>No matching dead-letter jobs on this page.</p>{% endif %}
+{{ pager('dead_page',filters.dead_page,data.more_dead,'Dead letters') }}
+</section>
+{% endblock %}
