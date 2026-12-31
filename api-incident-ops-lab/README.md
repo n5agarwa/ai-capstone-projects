@@ -76,7 +76,40 @@ curl -X POST http://127.0.0.1:8000/api/v1/simulations \
 
 Filter by the returned run ID and error `server_error`, then open a job trace. History follows the configured SQLite file across restarts. Reset clears managed workload history. See [metrics and filters](docs/API.md#workload-history).
 
+## Verify the wheel and replay the demo
+
+From `api-incident-ops-lab` on Linux with Python 3.11+ and Bash, run
+`bash scripts/verify_wheel.sh`. The separate Chromium CI job passes
+`--with-deps` to install browser system libraries. For an existing browser,
+use `CHROMIUM_PATH=/usr/bin/chromium bash scripts/verify_wheel.sh`.
+
+The script builds one wheel, installs it and Playwright in a fresh virtual
+environment, then starts Uvicorn from a temporary directory with isolated
+Python imports. It checks readiness, bundled assets, incident validation and
+creation, three successful requests per mode, and two terminal server errors.
+It checks filtered history and a request trace before and after restarting
+with the same SQLite file. The temporary environment and data are removed on exit.
+
+For a manual demo, build from the same directory and keep the server running
+while following [Run the reliability demo](#run-the-reliability-demo) and
+[Explore workload history](#explore-workload-history) above.
+
+```bash
+demo=$(mktemp -d)
+python -m pip wheel --no-deps --wheel-dir "$demo" .
+cd "$demo"
+python -m venv env
+env/bin/python -I -m pip install ./*.whl
+export INCIDENT_DATABASE_PATH="$demo/demo.sqlite3"
+env/bin/python -I -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Stop with Ctrl+C and repeat the last command to confirm history persists.
+
 ## Load sample incidents
+
+Run this optional helper from the source checkout in `api-incident-ops-lab`
+with project dependencies installed. The wheel excludes the `scripts` directory.
 
 ```bash
 python -m scripts.seed_demo
@@ -113,6 +146,6 @@ Phases 1–4 are implemented: FastAPI and SQLite foundations, incident CRUD with
 
 | Next milestone | Completion criteria |
 | --- | --- |
-| **Phase 5 — Release verification** | Add a browser smoke test to CI, verify installation from a built wheel, and publish a tagged release with reproducible demo instructions. |
+| **Phase 5 — Release verification** | Installed-wheel Chromium smoke job and demo instructions added. Tagged release and publication await human approval. |
 
 See the [incident runbook](docs/INCIDENT_RUNBOOK.md) and [test coverage](docs/TESTING.md).
